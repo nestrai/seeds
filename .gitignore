@@ -1,0 +1,13 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+
+# kuro runtime state (if seeds repo dogfoods kuro on itself)
+.kuro/stacks/

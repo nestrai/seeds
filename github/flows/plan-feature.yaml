@@ -1,0 +1,265 @@
+# Plan a feature: discuss architecture and scope, then create GitHub issues.
+# Usage: kuro run plan-feature description="Add config validation with schema checks"
+# Usage: kuro run plan-feature description="path/to/feature-brief.md"
+version: "1"
+name: plan-feature
+prompt: |
+  Plan feature: {{description}}
+
+roles:
+  architect: { default: Levi }
+  simplifier: { default: Babis }
+  writer: { default: Minion }
+
+flow:
+  # ── Phase 1: Research ─────────────────────────────────────────────
+  # Gather codebase context before any discussion. No opinions yet.
+  research:
+    role: writer
+    task: |
+      Gather context for the feature described below. Output raw data
+      only -- no analysis, no recommendations.
+
+      ## Feature description
+
+      {{description}}
+
+      ## What to collect
+
+      1. Run `find . -name '*.rs' -path '*/src/*' | head -40` and
+         `cat Cargo.toml` to understand the codebase structure.
+      2. Search for files and modules related to the feature keywords.
+         Use `grep -rl` with relevant terms from the description.
+      3. Run `gh issue list --state open --limit 20` to check for
+         related or conflicting open issues.
+      4. If the description looks like a file path (contains `/` or
+         ends in `.md`/`.txt`), read the file contents and output them
+         in full.
+      5. Read CLAUDE.md and any docs/ directory for project conventions.
+
+      Output everything you found, labeled by source. Do not filter.
+
+  # ── Phase 2: Team discussion ──────────────────────────────────────
+  # Architect + simplifier debate scope, approach, and boundaries.
+  discuss:
+    type: conversation
+    agents: [Levi, Babis]
+    input: [research]
+    max_turns: 10
+    turn_timeout: 180
+    task: |
+      ## Critical instruction (read first, re-read at the end)
+
+      You are planning a feature, NOT validating a feature request.
+      Your job is to find the right scope and approach -- not to agree
+      that the description sounds good. Challenge the premise. Challenge
+      each other. If you both agree on everything, one of you is not
+      doing their job.
+
+      ## Feature to plan
+
+      {{description}}
+
+      ## The research step collected codebase context above. Use it.
+
+      ## Roles in this discussion
+
+      **Levi (Architect):** Own the structural questions. Where does
+      this feature live in the codebase? What module boundaries does it
+      touch? What is the data model? Which decisions are hard to reverse
+      and need to be right now vs. which can be deferred? Apply your
+      YAGNI principle -- what should NOT be built yet?
+
+      **Babis (Simplifier):** Challenge every abstraction, every name,
+      every scope expansion. For every idea Levi proposes, ask: "Is
+      this the simplest thing that could work?" and "What happens when
+      someone adds a second one?" Push for fewer moving parts, fewer
+      files, fewer concepts the user needs to understand. If Levi
+      proposes a trait hierarchy, ask why a plain function would not
+      work. If a name is generic, demand a better one. If the scope
+      feels large, argue for cutting it in half and shipping sooner.
+      You are the design engineer here -- think in systems, not features.
+
+      ## What you must cover
+
+      1. **Scope decision:** Is this one focused feature or does it
+         naturally split into independent pieces? Do not split just
+         because it is "large" -- split only if the pieces are
+         genuinely independent and separately useful.
+      2. **Architecture:** Where does the code go? What existing modules
+         are affected? What new types or traits (if any) are needed?
+      3. **Data model:** What new data structures, config fields, or
+         persistent state does this introduce? Get this right -- data
+         outlives code.
+      4. **What NOT to build:** Explicitly list features, abstractions,
+         or generalizations that should be deferred. "We might need X
+         later" is not a reason to build X now.
+      5. **Risks:** What could go wrong? What assumptions might be
+         wrong? What would force a rewrite?
+      6. **Acceptance criteria:** What does "done" look like? Be
+         specific enough that an implementer knows when to stop.
+
+      ## Required output (final message only)
+
+      The LAST message in the conversation must be from Levi and must
+      contain the agreed plan in this exact format:
+
+      ### PLAN
+
+      #### Scope
+      [Single feature or epic? One sentence.]
+
+      #### Architecture
+      [Where code lives, what modules are affected, key types/traits.]
+
+      #### Data model
+      [New structures, fields, formats. Or "none" if pure logic.]
+
+      #### Deferred (do NOT build now)
+      [Explicit list of things to leave out.]
+
+      #### Acceptance criteria
+      [Numbered list. Each criterion is testable.]
+
+      #### Risk register
+      [What could go wrong, ranked by likelihood.]
+
+      #### Issue breakdown
+      [If single issue: one title + description sketch.
+       If epic: list of sub-issues with titles and one-line scopes.
+       Include dependency order if any.]
+
+      ## Anti-sycophancy check
+
+      Before writing the final PLAN: did Bella challenge at least two
+      of Levi's proposals during the discussion? If the conversation
+      was pure agreement, the plan is suspect. Note any unresolved
+      disagreements in the Risk register.
+
+      REMINDER: The user's feature description gets the same scrutiny
+      as any idea. If the description is vague, under-specified, or
+      solving the wrong problem -- say so. Do not plan around a bad
+      requirement; challenge it.
+
+  # ── Phase 3: Create issues ───────────────────────────────────────
+  create-issues:
+    role: writer
+    input: [discuss]
+    print_output: true
+    task: |
+      ## Critical instruction (read first, re-read at the end)
+
+      Read the discussion output and find the ### PLAN section from
+      the final message. If no PLAN section exists, output:
+
+          PLAN_MISSING -- the discussion did not produce a structured plan.
+
+      and stop. Do not invent issues from unstructured discussion.
+
+      ## Determine issue structure
+
+      Read the "Issue breakdown" section of the PLAN:
+
+      - If it describes a **single issue**: create one GitHub issue.
+      - If it describes an **epic with sub-issues**: create the epic
+        first, then each sub-issue linking back to the epic.
+
+      ## Single issue format
+
+      Create via `gh issue create` with:
+
+      ```
+      Title: <from the plan>
+
+      ## Summary
+      <2-3 sentences from Scope + Architecture>
+
+      ## Acceptance criteria
+      <numbered list, copied verbatim from the PLAN>
+
+      ## Architecture notes
+      <key decisions from the Architecture and Data model sections>
+
+      ## Out of scope
+      <from the Deferred section>
+      ```
+
+      ## Epic format
+
+      First, create the epic issue:
+
+      ```
+      Title: <epic title from the plan>
+
+      ## Summary
+      <overall scope and goal>
+
+      ## Sub-issues
+      - [ ] #<N> <sub-issue title> (created below)
+
+      ## Architecture notes
+      <from the PLAN>
+
+      ## Out of scope
+      <from Deferred>
+      ```
+
+      Then create each sub-issue:
+
+      ```
+      Title: <sub-issue title>
+
+      Part of <epic title> (#<epic-number>)
+
+      ## Summary
+      <one-line scope from the breakdown>
+
+      ## Acceptance criteria
+      <criteria relevant to THIS sub-issue only>
+
+      ## Dependencies
+      <which other sub-issues must be done first, or "none">
+      ```
+
+      After creating all sub-issues, update the epic body to fill in
+      the actual issue numbers in the checklist.
+
+      ## Labels
+
+      Add the label `enhancement` to all created issues. If a label
+      does not exist yet, create it with `gh label create`.
+
+      ## Output format
+
+      For each issue created, output:
+
+          CREATED: #<number> -- <title> (<url>)
+
+      End with:
+
+          ## Summary
+          - Total issues created: N
+          - Epic: #<number> or "none"
+          - Sub-issues: #<n1>, #<n2>, ... or "none"
+
+      ## Anti-pattern (do not produce this)
+
+      BAD: Creating issues with vague titles like "Implement feature"
+      or acceptance criteria like "It should work correctly."
+
+      GOOD: Creating issues with specific titles like "Add config
+      validation for agent YAML schema" and criteria like "Invalid
+      agent names in `needs:` produce an error citing the misspelled
+      name and listing valid agents."
+
+      ## Final check
+
+      Before creating: does every issue have at least 2 specific,
+      testable acceptance criteria? If any criterion is vague ("works
+      correctly", "handles errors properly"), rewrite it to be concrete
+      before creating the issue.
+
+      REMINDER: You are a faithful transcriber of the PLAN, not an
+      editor. Do not add scope, remove items, or reword acceptance
+      criteria beyond making them concrete. If the PLAN is vague,
+      the issue should reflect that -- the vagueness is signal.
