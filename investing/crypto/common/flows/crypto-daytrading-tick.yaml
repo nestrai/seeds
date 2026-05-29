@@ -1,0 +1,126 @@
+# Graph flow: one tick of the crypto daytrading loop.
+#
+# Hermes monitors our positions, discovers what's hyped/spiking right
+# now (no static watchlist), evaluates candidates, structures one
+# recommendation per tick. Hera validates against risk budget. Spot
+# only, no leverage. Per-tick run (cron 5-15 min).
+#
+# Operational data (trades, positions, P&L, every recommendation +
+# Hera's verdict, every tick) lives in paper-broker's SQLite. No
+# routine Obsidian writes -- this flow optimises for the broker DB.
+#
+# Usage: kuro run crypto-daytrading-tick
+version: "1"
+name: crypto-daytrading-tick
+prompt: |
+  One tick of the crypto daytrading loop: monitor positions, discover
+  hyped/spiking candidates dynamically, evaluate, paper-execute.
+
+initial: monitor_and_close
+
+graph:
+
+  monitor_and_close:
+    role: crypto_expert
+    task: |
+      ## Step 1: read our open positions
+      Run: `paper-broker positions --json`
+
+      ## Step 2: check each position
+      For each position, get current price and check:
+      - hard_stop hit?
+      - target reached?
+      - thesis_kill criterion fired?
+
+      Use: `crypto-data price <ticker>`
+
+      ## Step 3: close any triggered positions
+      For each triggered close:
+        `paper-broker close --trade-id <id> --reason <stop|target|kill>`
+
+      Output: brief status of closes (or "no closes needed").
+    next:
+      - discover_and_evaluate: "monitoring done"
+      - aborted: "tool failure"
+
+  discover_and_evaluate:
+    role: crypto_expert
+    task: |
+      ## No static watchlist. Discover what's hot right now.
+
+      ### Discovery sources (run all three)
+      - `crypto-data trending --limit 20`
+          (CoinGecko/CMC trending -- attention proxy)
+      - `crypto-data volume-spikes --window 24h --threshold 5x`
+          (sudden volume increases vs 7-day average)
+      - `reddit-social hyped --subs CryptoCurrency,cryptomoonshots --hours 6 --min-mentions 50`
+          (social mention velocity)
+
+      ### Hard exclusions (apply BEFORE evaluation)
+      - daily liquidity < $1M  -> exclude (illiquid, slippage trap)
+      - launched < 7 days ago  -> exclude (rug risk too high for spot)
+      - already an open position -> handled by monitor_and_close, exclude from new-signal scan
+
+      ### Evaluation (apply your rules)
+      For each remaining candidate, judge against:
+      - tokenomics-and-supply-dynamics (vesting / unlocks / supply schedule)
+      - mania-pattern-recognition (where in the cycle? early / mid / euphoria / capitulation)
+      - social-signal-extraction (Reddit lagging vs Twitter leading; what stage)
+      - regime-awareness-crypto (macro liquidity / funding rate / ETF flow context)
+
+      ### Pick AT MOST ONE strongest candidate per tick.
+      No "shotgun" multi-recommendation. One signal or none.
+
+      Output:
+      - SIGNAL <ticker> <one-line thesis incl. catalyst + horizon>
+      - NO_SIGNAL <one-line reason>
+    next:
+      - structure_recommendation: "actionable signal detected"
+      - exit_no_signal: "no signal"
+      - aborted: "discovery tool failure"
+
+  structure_recommendation:
+    role: crypto_expert
+    task: |
+      Produce the full RECOMMENDATION block per your persona format
+      (asset, action, entry, position_size, hard_stop, thesis_kill,
+      time_horizon, confidence, evidence, devil_advocate).
+    next:
+      - discipline_check: "recommendation produced"
+
+  discipline_check:
+    role: discipline
+    task: |
+      Read the RECOMMENDATION from prior context. Validate against:
+      - portfolio risk budget (max 30% crypto exposure)
+      - sizing cap (max 5% per asset)
+      - correlation to existing positions
+      - kill criterion specificity (observable + time-bounded)
+
+      Output APPROVED <pass-through recommendation block> or
+      REJECTED <reason>.
+    next:
+      - paper_execute: "APPROVED"
+      - exit_no_action: "REJECTED"
+
+  paper_execute:
+    role: crypto_expert
+    task: |
+      Read the APPROVED recommendation from prior context. Submit:
+        `paper-broker submit --json '<recommendation-json>'`
+      Confirm trade-id returned.
+    next:
+      - done: "trade recorded"
+      - aborted: "submit failed"
+
+  done:
+    final: "Tick complete -- paper trade recorded in broker DB."
+
+  exit_no_signal:
+    final: "Tick complete -- no actionable signal discovered."
+
+  exit_no_action:
+    final: "Tick complete -- recommendation rejected by discipline check."
+
+  aborted:
+    final: "Aborted due to tool/data failure (broker / data / social API down)."
