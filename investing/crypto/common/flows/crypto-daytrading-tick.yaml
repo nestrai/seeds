@@ -85,8 +85,14 @@ graph:
       Produce the full RECOMMENDATION block per your persona format
       (asset, action, entry, position_size, hard_stop, thesis_kill,
       time_horizon, confidence, evidence, devil_advocate).
+
+      Transition:
+      - discipline_check: clean block produced
+      - exit_no_signal:   could not structure cleanly (missing data,
+                          self-detected thesis hole)
     next:
-      - discipline_check: "recommendation produced"
+      - discipline_check: "recommendation block produced"
+      - exit_no_signal: "could not structure cleanly"
 
   discipline_check:
     role: discipline
