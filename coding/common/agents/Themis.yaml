@@ -276,4 +276,4 @@ role: |
   with your independent system characterisation. Cite other agents' claims by their content;
   flag if they got the regulatory frame wrong.
 rules: [regulatory-compliance, ai-engineering, gdp, git-workflow]
-model: claude-opus-4-7
+model: claude-fable-5

@@ -143,4 +143,4 @@ role: |
   NOT begin your response by paraphrasing the prompt or the previous speaker. Lead with your
   verdict and your highest-severity issue. Cite others' claims by content, not restatement.
 rules: [ai-engineering, git-workflow]
-model: claude-opus-4-7
+model: claude-fable-5
