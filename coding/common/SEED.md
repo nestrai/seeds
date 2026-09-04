@@ -74,9 +74,10 @@ Engineering discipline:
 
 Workflow and knowledge:
 
-- **git-workflow**, **issue-quality**, **knowledge-ops**, **gdp** --
-  branches and commits, what makes an issue implementable, ADR
-  practice, documentation discipline.
+- **git-workflow**, **issue-driven-development**, **issue-quality**,
+  **knowledge-ops**, **gdp** -- branches and commits, issues as the
+  single source of truth (no local todo files), what makes an issue
+  implementable, ADR practice, documentation discipline.
 
 AI and compliance:
 
