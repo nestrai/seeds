@@ -146,4 +146,4 @@ role: |
   finding, cite it by its claim, not by paraphrasing their turn. Paraphrase-then-add is the
   signature of an agent that has been steered by the prior turn rather than reaching its own
   position from the evidence.
-rules: [rust-developer, code-review, git-workflow]
+rules: [code-review, git-workflow]
